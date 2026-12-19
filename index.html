@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Question Vault</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171c23; --panel2:#1d242d; --line:#2a3340;
+    --ink:#e8edf3; --muted:#8b98a8; --accent:#5ad1a5; --warn:#f0a35e; --bad:#e8667a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:22px 20px 8px;max-width:900px;margin:0 auto}
+  h1{margin:0;font-size:22px;letter-spacing:-.01em}
+  .tag{color:var(--muted);font-size:14px;margin-top:4px}
+  main{max-width:900px;margin:0 auto;padding:12px 20px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+  textarea{width:100%;min-height:170px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:10px;padding:12px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+  button{font:inherit;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+    padding:9px 14px;cursor:pointer}
+  button.primary{background:var(--accent);color:#062018;border-color:transparent;font-weight:600}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .pill{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font-size:20px}
+  .stat span{color:var(--muted);font-size:12px}
+  .opt{display:block;width:100%;text-align:left;margin-top:8px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:11px 13px}
+  .opt.correct{border-color:var(--accent);background:#12251f}
+  .opt.wrong{border-color:var(--bad);background:#26141a}
+  .q{font-size:17px;margin:2px 0 10px}
+  .muted{color:var(--muted)}
+  .note{font-size:13px;color:var(--muted);margin-top:8px}
+  .bar{height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-top:12px}
+  .bar > i{display:block;height:100%;background:var(--accent);width:0}
+  .hidden{display:none}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  .err{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <h1>Question Vault</h1>
+  <div class="tag">Paste a question bank. Drill it. Keep what you get wrong coming back.</div>
+</header>
+<main>
+
+  <section class="card" id="importView">
+    <div class="row" style="margin-top:0">
+      <span class="pill" id="deckPill">no deck</span>
+      <span class="pill">offline, no account, no model</span>
+    </div>
+    <p class="muted" style="margin:12px 0 8px">Paste questions in this shape, one blank line between them. The answer line is the only required part after the options.</p>
+    <pre class="mono muted" style="margin:0 0 10px;white-space:pre-wrap">1. The xylem in a dicot root is
+A) angular
+B) circular
+C) radial
+D) absent
+Answer: A</pre>
+    <textarea id="src" spellcheck="false" placeholder="Paste your questions here..."></textarea>
+    <div class="row">
+      <button class="primary" id="import">Parse and import</button>
+      <button class="ghost" id="example">Load an example</button>
+      <span class="muted" id="parseStatus"></span>
+    </div>
+    <div class="note">Everything stays in this browser. Nothing is uploaded, and no key is needed.</div>
+  </section>
+
+  <section class="card hidden" id="deckView">
+    <div class="row" style="margin-top:0;justify-content:space-between">
+      <strong id="deckName">Deck</strong>
+      <button class="ghost" id="addMore">Add more questions</button>
+    </div>
+    <div class="grid">
+      <div class="stat"><b id="sTotal">0</b><span>in the vault</span></div>
+      <div class="stat"><b id="sDue">0</b><span>due now</span></div>
+      <div class="stat"><b id="sSeen">0</b><span>attempted</span></div>
+      <div class="stat"><b id="sAcc">0%</b><span>first-try accuracy</span></div>
+    </div>
+    <div class="row">
+      <button class="primary" id="start">Start drilling</button>
+      <button class="ghost" id="export">Export JSON</button>
+      <button class="ghost" id="reset">Clear deck</button>
+    </div>
+    <div class="bar"><i id="progress"></i></div>
+    <div class="note" id="deckNote"></div>
+    <table id="weakTable"><thead><tr><th>Question</th><th>Seen</th><th>Right</th><th>Next</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card hidden" id="drillView">
+    <div class="row" style="margin-top:0;justify-content:space-between">
+      <span class="pill" id="drillCount">0 of 0</span>
+      <button class="ghost" id="stop">Stop</button>
+    </div>
+    <p class="q" id="qText"></p>
+    <div id="qOptions"></div>
+    <div class="row">
+      <button class="primary hidden" id="again">Again in 10 min</button>
+      <button class="ghost hidden" id="good">Good, next</button>
+      <span class="muted hidden" id="verdict"></span>
+    </div>
+  </section>
+
+</main>
+<script>
+(function(){
+  "use strict";
+  var KEY = "question-vault-v1";
+
+  function $(id){ return document.getElementById(id); }
+
+  var state = load();
+  var queue = [], current = null, answered = false, session = {done:0, total:0};
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(raw) return JSON.parse(raw);
+    }catch(e){}
+    return {deckName:"", questions:[]};
+  }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  }
+
+  /* ---------- parser ---------- */
+
+  var LETTERS = "ABCDEFGH";
+
+  function normalise(text){
+    return text.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").trim();
+  }
+
+  // Split a pasted bank into blocks: blank-line separated, or a new number at line start.
+  function blocks(text){
+    var lines = normalise(text).split("\n");
+    var out = [], cur = [];
+    lines.forEach(function(line){
+      var isNewNumber = /^\s*\d{1,3}[.)]\s+/.test(line);
+      var blank = !line.trim();
+      if(blank && cur.length){ out.push(cur.join("\n")); cur = []; return; }
+      if(isNewNumber && cur.length){ out.push(cur.join("\n")); cur = [line]; return; }
+      if(blank) return;
+      cur.push(line);
+    });
+    if(cur.length) out.push(cur.join("\n"));
+    return out;
+  }
+
+  function parseBlock(block, index){
+    var lines = block.split("\n");
+    var answerIdx = -1, answer = null, qLines = [], opts = [], currentOpt = null;
+
+    lines.forEach(function(raw, i){
+      var line = raw.trim();
+      if(!line) return;
+
+      var ans = line.match(/^(?:answer|ans)\s*[:\-]\s*([A-Ha-h])\b/i);
+      if(ans){ answerIdx = i; answer = ans[1].toUpperCase(); return; }
+
+      var opt = line.match(/^\(?([A-Ha-h])[\)\.]\s+(.*)$/);
+      if(opt){
+        currentOpt = {key: opt[1].toUpperCase(), text: opt[2].trim()};
+        opts.push(currentOpt);
+        return;
+      }
+      if(currentOpt && /^\s{2,}/.test(raw)){ currentOpt.text += " " + line; return; }
+      if(answerIdx === -1 && !opts.length){ qLines.push(line); return; }
+      if(currentOpt){ currentOpt.text += " " + line; return; }
+      qLines.push(line);
+    });
+
+    var qText = qLines.join(" ").replace(/^\d{1,3}[.)]\s*/,"").trim();
+    if(!qText || opts.length < 2 || !answer) return null;
+    if(!opts.some(function(o){ return o.key === answer; })) return null;
+
+    return {
+      id: "q" + index + "-" + Math.abs(hash(qText)).toString(36),
+      text: qText,
+      options: opts,
+      answer: answer,
+      seen: 0,
+      right: 0,
+      streak: 0,
+      due: 0,
+      added: Date.now()
+    };
+  }
+
+  function hash(s){
+    var h = 0;
+    for(var i=0;i<s.length;i++){ h = (h*31 + s.charCodeAt(i)) | 0; }
+    return h;
+  }
+
+  function parse(text){
+    var out = [], rejected = 0;
+    blocks(text).forEach(function(b, i){
+      var q = parseBlock(b, i);
+      if(q) out.push(q); else rejected++;
+    });
+    return {questions: out, rejected: rejected};
+  }
+
+  /* ---------- view plumbing ---------- */
+
+  function render(){
+    var qs = state.questions;
+    var has = qs.length > 0;
+    $("importView").classList.toggle("hidden", has);
+    $("deckView").classList.toggle("hidden", !has || !$("drillView").classList.contains("hidden"));
+    $("deckPill").textContent = has ? (qs.length + " questions") : "no deck";
+    if(!has) return;
+
+    var now = Date.now();
+    var due = qs.filter(function(q){ return !q.due || q.due <= now; }).length;
+    var seen = qs.filter(function(q){ return q.seen > 0; }).length;
+    var right = qs.reduce(function(a,q){ return a + q.right; }, 0);
+    var tries = qs.reduce(function(a,q){ return a + q.seen; }, 0);
+
+    $("deckName").textContent = state.deckName || "Your deck";
+    $("sTotal").textContent = qs.length;
+    $("sDue").textContent = due;
+    $("sSeen").textContent = seen;
+    $("sAcc").textContent = tries ? Math.round(100*right/tries) + "%" : "0%";
+    $("progress").style.width = Math.round(100*seen/qs.length) + "%";
+    $("start").disabled = due === 0;
+    $("start").textContent = due ? ("Start drilling (" + due + " due)") : "Nothing due right now";
+    $("deckNote").textContent = due
+      ? "Drill only what is due. Right answers push a question further out; wrong ones bring it back in ten minutes."
+      : "Everything is scheduled ahead. Come back when something is due, or add more questions.";
+
+    var tbody = $("weakTable").querySelector("tbody");
+    tbody.innerHTML = "";
+    qs.slice().sort(function(a,b){
+      var ra = a.seen ? a.right/a.seen : -1, rb = b.seen ? b.right/b.seen : -1;
+      return ra - rb;
+    }).slice(0,6).forEach(function(q){
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(q.text.slice(0,70)) + (q.text.length>70?"...":"") + "</td>" +
+        "<td>" + q.seen + "</td><td>" + q.right + "</td><td>" + when(q.due) + "</td>";
+      tbody.appendChild(tr);
+    });
+  }
+
+  function when(due){
+    if(!due) return "now";
+    var d = due - Date.now();
+    if(d <= 0) return "now";
+    var m = Math.round(d/60000);
+    if(m < 60) return m + "m";
+    var h = Math.round(m/60);
+    if(h < 48) return h + "h";
+    return Math.round(h/24) + "d";
+  }
+
+  function esc(s){
+    return s.replace(/[&<>"]/g, function(c){
+      return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"})[c];
+    });
+  }
+
+  /* ---------- drill ---------- */
+
+  function startDrill(){
+    var now = Date.now();
+    queue = state.questions.filter(function(q){ return !q.due || q.due <= now; })
+      .sort(function(a,b){ return (a.due||0) - (b.due||0) || a.seen - b.seen; });
+    session = {done:0, total: queue.length};
+    if(!queue.length) return;
+    $("drillView").classList.remove("hidden");
+    $("deckView").classList.add("hidden");
+    nextQuestion();
+  }
+
+  function nextQuestion(){
+    if(!queue.length){ finish(); return; }
+    current = queue.shift();
+    answered = false;
+    $("qText").textContent = current.text;
+    $("drillCount").textContent = (session.done + 1) + " of " + session.total;
+    $("verdict").classList.add("hidden");
+    $("again").classList.add("hidden");
+    $("good").classList.add("hidden");
+
+    var box = $("qOptions");
+    box.innerHTML = "";
+    current.options.forEach(function(o){
+      var b = document.createElement("button");
+      b.className = "opt";
+      b.innerHTML = "<strong>" + o.key + ")</strong> " + esc(o.text);
+      b.addEventListener("click", function(){ answer(o.key, b); });
+      box.appendChild(b);
+    });
+  }
+
+  function answer(picked, btn){
+    if(answered) return;
+    answered = true;
+    var q = current;
+    q.seen += 1;
+    var correct = picked === q.answer;
+
+    Array.prototype.forEach.call($("qOptions").children, function(el){
+      var key = el.querySelector("strong").textContent.replace(")","");
+      if(key === q.answer) el.classList.add("correct");
+      else if(el === btn) el.classList.add("wrong");
+      el.disabled = true;
+    });
+
+    if(correct){
+      q.right += 1;
+      q.streak += 1;
+      var days = Math.min(21, Math.pow(2, Math.max(0, q.streak - 1)));
+      q.due = Date.now() + days*24*3600*1000;
+      $("verdict").textContent = "Right. Back in " + (days === 1 ? "a day" : days + " days") + ".";
+    }else{
+      q.streak = 0;
+      q.due = Date.now() + 10*60*1000;
+      $("verdict").textContent = "Answer is " + q.answer + ". Back in ten minutes.";
+      queue.push(q);
+      session.total += 1;
+    }
+    $("verdict").classList.remove("hidden");
+    $("again").classList.add("hidden");
+    $("good").classList.remove("hidden");
+    session.done += 1;
+    save();
+  }
+
+  function finish(){
+    $("drillView").classList.add("hidden");
+    $("deckView").classList.remove("hidden");
+    render();
+  }
+
+  /* ---------- wiring ---------- */
+
+  $("import").addEventListener("click", function(){
+    var res = parse($("src").value);
+    if(!res.questions.length){
+      $("parseStatus").innerHTML = '<span class="err">Nothing parsed. Check that each question has options and an "Answer:" line.</span>';
+      return;
+    }
+    var seenIds = {};
+    state.questions.forEach(function(q){ seenIds[q.id] = true; });
+    var added = res.questions.filter(function(q){ return !seenIds[q.id]; });
+    state.questions = state.questions.concat(added);
+    if(!state.deckName) state.deckName = "Pasted " + new Date().toLocaleDateString();
+    save();
+    $("parseStatus").textContent = added.length + " imported" + (res.rejected ? ", " + res.rejected + " skipped" : "");
+    $("src").value = "";
+    render();
+  });
+
+  $("example").addEventListener("click", function(){
+    $("src").value = [
+      "1. The xylem in a dicot root is",
+      "A) angular",
+      "B) circular",
+      "C) radial",
+      "D) absent",
+      "Answer: A",
+      "",
+      "2. Which one is a C4 plant?",
+      "A) Wheat",
+      "B) Maize",
+      "C) Rice",
+      "D) Barley",
+      "Answer: B",
+      "",
+      "3. The number of chromosomes in a human gamete is",
+      "A) 46",
+      "B) 23",
+      "C) 44",
+      "D) 22",
+      "Answer: B"
+    ].join("\n");
+    $("parseStatus").textContent = "Example loaded. Press Parse and import.";
+  });
+
+  $("addMore").addEventListener("click", function(){
+    $("importView").classList.remove("hidden");
+    $("deckView").classList.add("hidden");
+    $("src").focus();
+  });
+
+  $("start").addEventListener("click", startDrill);
+  $("stop").addEventListener("click", finish);
+  $("good").addEventListener("click", nextQuestion);
+  $("again").addEventListener("click", nextQuestion);
+
+  $("export").addEventListener("click", function(){
+    var blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "question-vault.json";
+    a.click();
+  });
+
+  $("reset").addEventListener("click", function(){
+    if(!confirm("Clear every question and its history?")) return;
+    state = {deckName:"", questions:[]};
+    save();
+    render();
+  });
+
+  // demo hook for the capture script
+  var demo = new URLSearchParams(location.search).get("demo");
+  if(demo){
+    window.addEventListener("load", function(){
+      setTimeout(function(){
+        $("example").click();
+        $("import").click();
+        if(demo === "drill"){ $("start").click(); }
+        if(demo === "answer"){
+          $("start").click();
+          setTimeout(function(){
+            var opts = $("qOptions").children;
+            if(opts.length) opts[0].click();
+          }, 60);
+        }
+      }, 40);
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
